@@ -1,6 +1,6 @@
 # LT48UXP — independent Linux programmer software
 
-Build **0.1.0-test.20261205.1**, Ubuntu **26.04 amd64**. Limited-test prerelease.
+Build **0.1.0-test.20261206.1**, Ubuntu **26.04 amd64**. Limited-test prerelease.
 
 ![LT48UXP application with captioned toolbar icons](docs/images/lt48uxp-app.png)
 
@@ -14,27 +14,30 @@ are supplied.** Obtain your own matching resources separately. The source public
 
 ## This release
 
-- EPROM Auto-ID checks both pin rows before applying signature voltage. It
-  stops on missing contacts and names their ZIF positions: “missing contact at
-  ZIF pin 27” for one, or “missing contacts at ZIF pins …” for several.
-- An empty socket now reports “socket empty — no device contacts detected,”
-  separately from a missing programmer. Transport and cleanup failures remain
-  visible. Empty-socket behavior was tested on a real LT48UXP.
-- The existing session fixture override applies explicitly to Auto-ID. Generic
-  checking cannot know a chip's NC pins, which can require that override.
+- Fix ST M27128A identification stopping prematurely at `20/00`. Continue the
+  existing control-pin sweep to the `/PGM`-high condition; do not guess an ID.
+  A physical M27128AFI reproduced `20/00` then the correct `20/89` in three runs.
+- Correct “programmer not found” after an acquired unusable ID. Retain the raw
+  response and explain that the programmer responded. Empty-socket reporting
+  remains separate from USB discovery errors.
+- Accept alternate-polarity ground evidence on known GND pins during Auto-ID
+  contact checking. Ordinary missing signal contacts still stop identification;
+  the first and last package pins are not globally ignored.
+- Fixed the Options icon: it now looks like a gear rather than a naval mine.
 
-109 native Auto-ID cases and ten actual GTK worker cases passed. No device
-admissions or programming algorithms changed. The previous M27C160 `B1B0`
-report was resolved by cleaning the chip's pins; no new ID exception was added.
-See [socket contact checking](docs/SOCKET_CONTACT_CHECK.md) and
+115 native Auto-ID cases and eleven actual GTK worker cases passed locally;
+read-only ID/contact tests passed on two ST M27128AFI samples. No chip contents
+were programmed or erased. No device admissions or adapter changes.
+See [live qualification](docs/live-qualification/ST_M27128AFI_ID_20261206.md),
+[socket contact checking](docs/SOCKET_CONTACT_CHECK.md) and
 [version history](VERSION_HISTORY.md).
 
 ## Install the Ubuntu package
 
-Download `lt48uxp_0.1.0-test.20261205.1_amd64.deb`, then:
+Download `lt48uxp_0.1.0-test.20261206.1_amd64.deb`, then:
 
 ```bash
-sudo apt install ./lt48uxp_0.1.0-test.20261205.1_amd64.deb
+sudo apt install ./lt48uxp_0.1.0-test.20261206.1_amd64.deb
 ```
 
 Launch **LabTool-48UXP** from the application menu, or run `labtool48-gtk`.
@@ -52,7 +55,7 @@ Dependencies are declared by the `.deb` and resolved by apt.
 
 ## Extract-and-run alternative
 
-Extract `lt48uxp-0.1.0-test.20261205.1-ubuntu26.04-amd64.tar.gz`, enter its
+Extract `lt48uxp-0.1.0-test.20261206.1-ubuntu26.04-amd64.tar.gz`, enter its
 `lt48uxp` directory, install runtime dependencies and run:
 
 ```bash

@@ -1,5 +1,17 @@
 # Socket contact checking
 
+## Follow-up correction — 2026-12-06
+
+Auto-ID now uses alternate-polarity contact evidence on the known GND relay
+pins from its bounded package recipe. The selected-device checker already
+used definition-specified auxiliary masks; the generic Auto-ID gate previously
+ignored the alternate scan and could incorrectly flag ZIF24. This does not
+excuse a missing ground in both polarities or a missing ordinary data contact.
+The first and last pins are not globally masked; use the explicit fixture
+setting when appropriate. The unusable-ID `0000/0000` error path also now has
+its own message, rather than incorrectly saying the programmer is missing.
+See [ST M27128AFI qualification](live-qualification/ST_M27128AFI_ID_20261206.md).
+
 ## EPROM Auto-ID correction — 2026-12-05
 
 Auto-ID now checks both contact rows from its existing resident `47 AA 55`

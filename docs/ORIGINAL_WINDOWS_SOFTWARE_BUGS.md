@@ -945,3 +945,22 @@ Reproduce under the project resource guard:
 Results are in `analysis/st7twelve/stage1/`; the sealed ST7 qualification
 preserves exact inputs and receipts. GPIO readiness, programming completion
 and physical-cell behavior remain declared model boundaries.
+
+## 28-pin Auto-ID stops on a partial ST signature (2026-12-06)
+
+Original Dataman13.10 instructions0043CA03–0043CA13 test the manufacturer word
+only (not0/notFF) before exiting the pin-pattern sweep. Therefore `20/00` ends
+that sweep. In the recovered28-pin recipe the first pattern sets package27
+low; for ST M27128A that is `/PGM`, which table3 requires high in signature
+mode. The second existing pattern sets it high but is skipped on partial20/00.
+This conditional early-exit behavior is verified in the executable, rather than
+inferred from a similar call graph. The original software returning20/00 while
+other programmers return20/89 is separately reported in issue8. The owner's
+first sample returned00/00 then20/89. A second same-type sample returned20/00
+then20/89 in three consecutive runs, physically exercising the premature-stop
+case without any contact or contents change between patterns.
+
+A local bounded retry correction covers the reported pair; the exact physical
+cause on the contributor's unit remains unverified. No claim is made that every
+unusual M27128A signature has this cause. Sources, raw live captures and scope:
+[read-only qualification](live-qualification/ST_M27128AFI_ID_20261206.md).

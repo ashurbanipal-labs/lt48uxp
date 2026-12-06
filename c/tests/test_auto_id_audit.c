@@ -20,6 +20,7 @@ typedef struct fixture {
     const unsigned char *probe_raw;
     int probe_timeout;
     unsigned setup_reset;
+    unsigned st_partial;
 } fixture;
 
 static unsigned char reverse(unsigned char n) {
@@ -62,6 +63,10 @@ static lt48_status read_packet(void *ctx,uint8_t ep,unsigned char *p,
         assert(f->id_high==(f->reads&1));
         assert(f->resets==attempt+f->setup_reset); /* No live-rail pattern changes. */
         uint16_t value=(f->reads&1)?(f->device?f->device:0xb800):(attempt+1<(1u<<f->recipe.address_pattern_pin_count)?f->invalid:(f->manufacturer?f->manufacturer:0xc2));
+        if(f->st_partial) {
+            value=(f->reads&1)?(attempt==0||f->st_partial==2?0:0x89):0x20;
+            if(attempt&&f->st_partial==3)value=0;
+        }
         ++f->reads;p[0]=1;
         for(unsigned b=0;b<f->recipe.data_pin_count;b++)p[b+2]=(value>>b)&1;
     } else p[0]=1;
@@ -133,7 +138,7 @@ int main(int argc,char **argv) {
     /* Both rows and every interior position, including gaps hidden by their
        union: infer the same package, then reject before applying rails. */
     for(unsigned side=0;side<2;side++)for(unsigned bit=1;bit<20;bit++) {
-        unsigned char raw[12];memcpy(raw,captures[2],12);
+        unsigned char raw[12];memcpy(raw,captures[2],12);memset(raw+6,0,6);
         if(side)raw[3+bit/8]&=(unsigned char)~(1u<<(bit%8));
         else raw[2-bit/8]&=(unsigned char)~(1u<<(7-bit%8));
         fixture scan={0};lt48_auto_id_eprom_recipe_find(42,&scan.recipe);scan.probe_raw=raw;
@@ -142,6 +147,17 @@ int main(int argc,char **argv) {
         assert(result.socket.package_pin_count==42&&result.socket.missing_contact_mask[side]==(1u<<bit));
         assert(!scan.reads&&!scan.voltage_writes&&result.finalizer_status==LT48_OK);++cases;
     }
+    /* Contributor's 28-pin capture: GND ZIF24 is present in the alternate
+       polarity; blanket primary-only checking gave a false bad-contact. */
+    unsigned char auxiliary[12]={0,0xfc,0x7f,0xff,0x3f,0,0,0,0xf0,0x1f,0,0};
+    lt48_auto_id_socket_observation observed;
+    assert(lt48_auto_id_eprom_decode_socket(auxiliary,&observed)==LT48_OK);
+    assert(observed.package_pin_count==28&&!observed.missing_contact_mask[0]&&!observed.missing_contact_mask[1]);++cases;
+    auxiliary[8]&=(unsigned char)~0x80;
+    assert(lt48_auto_id_eprom_decode_socket(auxiliary,&observed)==LT48_OK&&observed.missing_contact_mask[0]==1);++cases;
+    /* The alternate scan cannot excuse a missing ordinary data contact. */
+    memcpy(auxiliary,captures[2],12);auxiliary[3]&=(unsigned char)~4u;memset(auxiliary+6,0xff,6);
+    assert(lt48_auto_id_eprom_decode_socket(auxiliary,&observed)==LT48_OK&&observed.missing_contact_mask[1]==4u);++cases;
     fixture timed={0};lt48_auto_id_eprom_recipe_find(42,&timed.recipe);timed.probe_timeout=1;
     assert(lt48_auto_id_eprom_execute(&t,&timed,1,0,0,
         LT48_AUTO_ID_EPROM_HARDWARE_AUTHORIZATION,&result)==LT48_TIMEOUT);
@@ -164,6 +180,14 @@ int main(int argc,char **argv) {
         assert(result.signature_attempted==(int)(bypass&&!empty));++cases;
     }
     free(idle);
+
+    for(unsigned mode=1;mode<=3;mode++) {
+        fixture st={0};lt48_auto_id_eprom_recipe_find(28,&st.recipe);st.st_partial=mode;
+        assert(lt48_auto_id_eprom_execute(&t,&st,1,0,0,
+            LT48_AUTO_ID_EPROM_HARDWARE_AUTHORIZATION,&result)==LT48_OK);
+        assert(st.reads==4&&result.address_patterns_attempted==2&&st.resets==2);
+        assert(result.manufacturer_id==0x20&&result.device_id==(mode==1?0x89:0));++cases;
+    }
 
     lt48_installation *x=NULL;assert(lt48_installation_open(argv[1],&x)==LT48_OK);
     memset(&result,0,sizeof(result));result.finalizer_attempted=1;result.has_signature=1;

@@ -112,6 +112,26 @@ lt48_status lt48_auto_id_eprom_decode_socket(
                     ~((UINT32_C(1) << low) - 1u);
     out_observation->missing_contact_mask[0] = span & ~left;
     out_observation->missing_contact_mask[1] = span & ~right;
+    /* Resident47 also returns a second contact polarity. The selected-device
+     * checker uses this only on definition-declared auxiliary pins. Before
+     * Auto-ID we can establish only the ground pins from the bounded package
+     * recipe; never OR all alternate contacts into the data/address masks. */
+    lt48_auto_id_eprom_recipe recipe;
+    if (lt48_auto_id_eprom_recipe_find(out_observation->package_pin_count,&recipe)==LT48_OK) {
+        uint32_t alternate[2] = {
+            (uint32_t)reverse8(raw[8]) | (uint32_t)reverse8(raw[7])<<8 |
+            (uint32_t)reverse8(raw[6])<<16,
+            (uint32_t)raw[9] | (uint32_t)raw[10]<<8 | (uint32_t)raw[11]<<16
+        };
+        const uint8_t grounds[] = {recipe.power_pin_a,recipe.power_pin_b};
+        for (size_t i=0;i<sizeof(grounds);++i) {
+            unsigned pin=grounds[i],side=pin>=24,bit=side?pin-24:23-pin;
+            /* These are the three independently mapped GND-relay pads. */
+            if (pin==14 || pin==23 || pin==33)
+                out_observation->missing_contact_mask[side] &=
+                    ~(alternate[side] & (UINT32_C(1)<<bit));
+        }
+    }
     return LT48_OK;
 }
 
@@ -256,7 +276,7 @@ lt48_status lt48_auto_id_eprom_prepare_layout_with_contact_policy(
     if(st!=LT48_OK)return st;
     /* Stable byte serialization: no structure padding or host endianness in
        the binding. Include the authored profiles and mandatory idle contract. */
-    static const char tag[]="LT48-ID-CONTACT-GATE-v3:1605d610bc48dc5a3878d0633eaaf3473bc01cedbfcf1cff0409d33ad08f0bab";
+    static const char tag[]="LT48-ID-CONTACT-GATE-v4:1605d610bc48dc5a3878d0633eaaf3473bc01cedbfcf1cff0409d33ad08f0bab";
     unsigned char provider[sizeof(tag)+32+3*32]={0};
     memcpy(provider,tag,sizeof(tag));memcpy(provider+sizeof(tag),out->plan.provider_sha256,32);
     const lt48_auto_id_eprom_recipe *profiles[]={&lt48_id_jedec40,&lt48_id_rom40,&lt48_id_word42};
@@ -588,6 +608,7 @@ static lt48_status auto_id_acquire_signature(
 ) {
     unsigned attempts = 1u << recipe->address_pattern_pin_count;
     unsigned pattern;
+    int partial_st28 = 0;
     for (pattern = 0u; pattern < attempts; ++pattern) {
         size_t bit;
         lt48_status status;
@@ -660,9 +681,17 @@ static lt48_status auto_id_acquire_signature(
         if (status != LT48_OK) return status;
         status = auto_id_read_pin_bits(session, recipe, &result->device_id);
         if (status != LT48_OK) return status;
-        if (result->manufacturer_id != 0u &&
+        int manufacturer_valid = result->manufacturer_id != 0u &&
             result->manufacturer_id != 0xffu &&
-            result->manufacturer_id != 0xffffu) break;
+            result->manufacturer_id != 0xffffu;
+        /* M27128A datasheet table3 requires /PGM high. The inherited 28-pin
+         * sweep drives package27 low first; some parts still return20/00,
+         * causing the original manufacturer-only stop to miss /PGM-high.
+         * Try the already bounded second pattern, without inventing an ID. */
+        int incomplete_st28 = recipe->package_pin_count == 28u &&
+            result->manufacturer_id == 0x20u && result->device_id == 0u;
+        if (incomplete_st28) partial_st28 = 1;
+        if (manufacturer_valid && !incomplete_st28) break;
         /* Original 13.10 0043c9d2 calls 0043d5e0 (49 AA55) after
          * each ID pair. The finalizer handles the last attempt; reset now
          * when another pattern follows, before changing powered routing. */
@@ -672,6 +701,13 @@ static lt48_status auto_id_acquire_signature(
             if (status == LT48_OK) status = auto_id_flush(session);
             if (status != LT48_OK) return status;
         }
+    }
+    /* Retain the actually observed partial pair if the extra attempt gives
+     * no manufacturer at all. Never replace00 by a guessed catalogue code. */
+    if (partial_st28 && (result->manufacturer_id == 0u ||
+        result->manufacturer_id == 0xffu || result->manufacturer_id == 0xffffu)) {
+        result->manufacturer_id = 0x20u;
+        result->device_id = 0u;
     }
     result->has_signature = 1;
     return LT48_OK;

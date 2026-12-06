@@ -55,8 +55,19 @@ static void toolbar_icon_draw(GtkDrawingArea *area,cairo_t *cr,int w,int h,gpoin
     case TOOL_CONFIG:
         for(int n=0;n<3;++n){int y=6+n*8,x=n==1?18:10;toolbar_line(cr,3,y,x-3,y);toolbar_line(cr,x+3,y,25,y);cairo_arc(cr,x,y,3,0,6.283185307);cairo_stroke(cr);}break;
     case TOOL_OPTIONS:
-        cairo_arc(cr,14,14,8,0,6.283185307);cairo_stroke(cr);cairo_arc(cr,14,14,3,0,6.283185307);cairo_stroke(cr);
-        for(int n=0;n<8;++n){cairo_save(cr);cairo_translate(cr,14,14);cairo_rotate(cr,n*.7853981634);toolbar_line(cr,8,0,12,0);cairo_restore(cr);}break;
+        /* One continuous toothed outline: broad, flat teeth rather than
+         * radial spokes, with an open central bore. */
+        cairo_save(cr);cairo_translate(cr,14,14);
+        cairo_move_to(cr,11,-2);
+        for(int n=0;n<8;++n) {
+            cairo_save(cr);cairo_rotate(cr,n*.7853981634);
+            cairo_line_to(cr,11,-2);cairo_line_to(cr,11,2);
+            cairo_line_to(cr,8.5,2);cairo_line_to(cr,7.43,4.83);
+            cairo_restore(cr);
+        }
+        cairo_close_path(cr);cairo_stroke(cr);
+        cairo_arc(cr,0,0,3.8,0,6.283185307);cairo_stroke(cr);
+        cairo_restore(cr);break;
     }
     cairo_restore(cr);
 }

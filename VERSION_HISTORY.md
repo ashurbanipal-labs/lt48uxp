@@ -5,6 +5,19 @@ Vendor databases, Windows executables, USB firmware and vendor FPGA/app-let
 payloads remain bring-your-own. Device counts include aliases/package variants;
 audit qualification does not mean every device was physically tested.
 
+## 0.1.0-test.20261206.1 — 2026-12-06
+
+- Let28-pin ST `20/00` responses try the existing second control pattern.
+  M27128A requires `/PGM` high for identification; never substitute a guessed ID.
+  Two M27128AFI samples passed repeated read-only `20/89` tests. The second
+  reproduced `20/00` then `20/89` in three runs, confirming the correction.
+- Correct the remaining “programmer not found” message after an acquired
+  unusable ID; retain raw words and distinguish this from USB discovery.
+- Accept alternate-polarity ground evidence in the generic EPROM contact gate
+  on known GND pins, preserving ordinary missing-contact detection.
+- Fixed the Options icon: it now looks like a gear rather than a naval mine.
+- No chip contents were written or erased. No device admissions or adapter changes.
+
 ## 0.1.0-test.20261205.1 — 2026-12-05
 
 - Check both pin rows before EPROM Auto-ID applies signature voltage. Stop on

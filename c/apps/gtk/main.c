@@ -5590,6 +5590,10 @@ static char *eprom_auto_id_failure_message(const eprom_auto_id_result *result) {
     }
     if (result->status==LT48_UNSUPPORTED && e->socket.package_pin_count==40)
         return g_strdup("40-pin EPROM: choose JEDEC or ROM pinout, then Identify again. No signature voltage applied.");
+    if (e->has_signature && result->status == LT48_NOT_FOUND)
+        return g_strdup_printf(
+            "Auto-ID: no usable identification response (%u-pin raw IDs %04X/%04X). The programmer responded. Check the selected pinout and device seating; select the device manually if it has no electronic ID.",
+            e->socket.package_pin_count,e->manufacturer_id,e->device_id);
     if (e->has_signature)
         return g_strdup_printf("Auto-ID failed: %s (%u-pin raw IDs %04X/%04X); no identity accepted.",
             lt48_status_string(result->status),e->socket.package_pin_count,
