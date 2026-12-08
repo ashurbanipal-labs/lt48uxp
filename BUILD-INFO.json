@@ -1,13 +1,13 @@
 {
-  "release": "0.1.0-test.20261206.1",
+  "release": "0.1.0-test.20261208.1",
   "target": "Ubuntu 26.04 amd64",
-  "source_upstream_commit": "09bfe1abf3ed20dd135ef88a9d9f54afd0277b56",
+  "source_upstream_commit": "58a506c104d2ae54efcff8a09ad9d59c029c8cd0",
   "new_device_lib": "1.0.710",
   "support_union": 15768,
   "hardware_test_claims": "Read-only contact/ID captures passed on two ST M27128AFI samples on2026-12-06. Second sample produced20/00 then20/89 in3/3runs, cleanup successful. No program/erase.",
   "vendor_inputs_included": false,
   "source_included": true,
-  "qualification": "docs/live-qualification/ST_M27128AFI_ID_20261206.md; docs/SOCKET_CONTACT_CHECK.md",
-  "changes": "ST28 partial-ID retry, unusable-ID reporting, auxiliary ground contacts and Options gear icon. No adapter changes or device admissions.",
+  "qualification": "116 native Auto-ID cases and 12 GTK workers; offline only for this update. Earlier ST live qualification retained.",
+  "changes": "Auto-ID unsupported-package/absent-programmer/resource diagnostics and independent window pin-check toggle. No adapter changes or device admissions.",
   "license": "MIT"
 }

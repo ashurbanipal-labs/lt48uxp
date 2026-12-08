@@ -135,6 +135,15 @@ int main(int argc,char **argv) {
         } else assert(st==LT48_OK&&scan.reads>0&&result.has_signature);
         ++cases;
     }
+    /* A bottom-aligned DIP-8 is outside the EPROM provider: never apply ID rails. */
+    const unsigned char dip8[12]={0,0,0xf0,0x0f,0,0,0,0,0,0,0,0};
+    fixture small={0};small.probe_raw=dip8;
+    assert(lt48_auto_id_eprom_execute(&t,&small,1,0,0,
+        LT48_AUTO_ID_EPROM_HARDWARE_AUTHORIZATION,&result)==LT48_UNSUPPORTED);
+    assert(result.socket_probe_completed&&result.socket.package_pin_count==8);
+    assert(!result.signature_attempted&&!small.reads&&!small.voltage_writes);
+    assert(result.finalizer_attempted&&result.finalizer_status==LT48_OK);++cases;
+
     /* Both rows and every interior position, including gaps hidden by their
        union: infer the same package, then reject before applying rails. */
     for(unsigned side=0;side<2;side++)for(unsigned bit=1;bit<20;bit++) {

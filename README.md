@@ -1,6 +1,6 @@
 # LT48UXP — independent Linux programmer software
 
-Build **0.1.0-test.20261206.1**, Ubuntu **26.04 amd64**. Limited-test prerelease.
+Build **0.1.0-test.20261208.1**, Ubuntu **26.04 amd64**. Limited-test prerelease.
 
 ![LT48UXP application with captioned toolbar icons](docs/images/lt48uxp-app.png)
 
@@ -14,30 +14,26 @@ are supplied.** Obtain your own matching resources separately. The source public
 
 ## This release
 
-- Fix ST M27128A identification stopping prematurely at `20/00`. Continue the
-  existing control-pin sweep to the `/PGM`-high condition; do not guess an ID.
-  A physical M27128AFI reproduced `20/00` then the correct `20/89` in three runs.
-- Correct “programmer not found” after an acquired unusable ID. Retain the raw
-  response and explain that the programmer responded. Empty-socket reporting
-  remains separate from USB discovery errors.
-- Accept alternate-polarity ground evidence on known GND pins during Auto-ID
-  contact checking. Ordinary missing signal contacts still stop identification;
-  the first and last package pins are not globally ignored.
-- Fixed the Options icon: it now looks like a gear rather than a naval mine.
+- Reserve “programmer not found” for programmer discovery/open failures.
+  Unsupported Auto-ID packages and missing resources now have separate messages.
+- Reject DIP-8 SPI flash in the EPROM Auto-ID workflow before signature-voltage
+  commands; select these devices manually.
+- Add **Pin check enabled** directly to the Auto-ID window, enabled by default
+  and not persisted. It affects Auto-ID only; changing it clears old results.
 
-115 native Auto-ID cases and eleven actual GTK worker cases passed locally;
-read-only ID/contact tests passed on two ST M27128AFI samples. No chip contents
-were programmed or erased. No device admissions or adapter changes.
-See [live qualification](docs/live-qualification/ST_M27128AFI_ID_20261206.md),
+116 native Auto-ID cases and twelve actual GTK worker cases passed offline.
+No new hardware run, device admissions or adapter changes. Prior ST M27128A
+workflow and contact fixes remain included; see
+[live qualification](docs/live-qualification/ST_M27128AFI_ID_20261206.md),
 [socket contact checking](docs/SOCKET_CONTACT_CHECK.md) and
 [version history](VERSION_HISTORY.md).
 
 ## Install the Ubuntu package
 
-Download `lt48uxp_0.1.0-test.20261206.1_amd64.deb`, then:
+Download `lt48uxp_0.1.0-test.20261208.1_amd64.deb`, then:
 
 ```bash
-sudo apt install ./lt48uxp_0.1.0-test.20261206.1_amd64.deb
+sudo apt install ./lt48uxp_0.1.0-test.20261208.1_amd64.deb
 ```
 
 Launch **LabTool-48UXP** from the application menu, or run `labtool48-gtk`.
@@ -55,7 +51,7 @@ Dependencies are declared by the `.deb` and resolved by apt.
 
 ## Extract-and-run alternative
 
-Extract `lt48uxp-0.1.0-test.20261206.1-ubuntu26.04-amd64.tar.gz`, enter its
+Extract `lt48uxp-0.1.0-test.20261208.1-ubuntu26.04-amd64.tar.gz`, enter its
 `lt48uxp` directory, install runtime dependencies and run:
 
 ```bash

@@ -15,7 +15,7 @@ const char *lt48_status_string(lt48_status status) {
     case LT48_USB_ERROR:
         return "USB error";
     case LT48_NOT_FOUND:
-        return "programmer not found";
+        return "not found";
     case LT48_PERMISSION_DENIED:
         return "permission denied";
     case LT48_BUFFER_TOO_SMALL:

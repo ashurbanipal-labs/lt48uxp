@@ -979,7 +979,9 @@ static int open_programmer(int argc, char **argv, int initialize) {
             return 2;
         }
         if (status != LT48_OK || count == 0) {
-            fprintf(stderr, "labtool48: programmer not found\n");
+            fprintf(stderr, "labtool48: %s\n",
+                    status == LT48_OK || status == LT48_NOT_FOUND ?
+                    "programmer not found" : lt48_status_string(status));
             lt48_context_destroy(context);
             return 6;
         }

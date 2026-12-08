@@ -802,6 +802,8 @@ static lt48_status auto_id_execute(
     if (status == LT48_OK && acquire_signature) {
         status = lt48_auto_id_eprom_recipe_find(
             out_result->socket.package_pin_count, &out_result->recipe);
+        /* A responding socket with no EPROM recipe is not a missing programmer. */
+        if (status == LT48_NOT_FOUND) status = LT48_UNSUPPORTED;
         int word_profile=0;
         if(status==LT48_OK && idle) {
             if(out_result->socket.package_pin_count==40) {

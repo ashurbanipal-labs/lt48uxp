@@ -5,6 +5,17 @@ Vendor databases, Windows executables, USB firmware and vendor FPGA/app-let
 payloads remain bring-your-own. Device counts include aliases/package variants;
 audit qualification does not mean every device was physically tested.
 
+## 0.1.0-test.20261208.1 — 2026-12-08
+
+- Reserve “programmer not found” for programmer discovery/open failures; generic
+  missing recipes, operations and resources now report “not found”. Preserve
+  USB/permission errors instead of claiming the programmer is absent.
+- Report unsupported Auto-ID package sizes (including DIP-8 SPI flash) before
+  applying signature voltage, with guidance to select the device manually.
+- Add a Pin check enabled checkbox directly to the Auto-ID window, enabled by
+  default and not persisted. It affects Auto-ID only; changing it clears stale
+  candidates and does not change ordinary device-operation contact settings.
+
 ## 0.1.0-test.20261206.1 — 2026-12-06
 
 - Let28-pin ST `20/00` responses try the existing second control pattern.

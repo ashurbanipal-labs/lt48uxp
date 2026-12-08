@@ -4,12 +4,12 @@
 #ifdef __linux__
 #include <sys/prctl.h>
 #endif
-static unsigned opens,executes,missing_idle;
+static unsigned opens,executes,missing_idle,missing_programmer;
 static unsigned expected_layout, mirrored, socket_fault, expected_bypass, zero_ids;
 static lt48_status idle_loader(const char *p,unsigned char **d,size_t *s){if(missing_idle)return LT48_NOT_FOUND;return lt48_installation_idle_fpga(p,d,s);}
 static lt48_status fake_create(lt48_context **p){++opens;*p=(lt48_context*)1;return LT48_OK;}
 static void fake_destroy(lt48_context *p){(void)p;}
-static lt48_status fake_open(lt48_context *c,uint8_t b,uint8_t a,lt48_programmer **p){(void)c;(void)b;(void)a;*p=(lt48_programmer*)1;return LT48_OK;}
+static lt48_status fake_open(lt48_context *c,uint8_t b,uint8_t a,lt48_programmer **p){(void)c;(void)b;(void)a;if(missing_programmer){*p=NULL;return LT48_NOT_FOUND;}*p=(lt48_programmer*)1;return LT48_OK;}
 static void fake_close(lt48_programmer *p){(void)p;}
 static lt48_status fake_init(lt48_programmer *p,unsigned t,lt48_transport_info *i){(void)p;(void)t;memset(i,0,sizeof(*i));return LT48_OK;}
 static lt48_status fake_arm(lt48_programmer *p,const lt48_auto_id_eprom_preparation *r,uint32_t a){(void)p;g_assert_cmpuint(a,==,LT48_AUTO_ID_EPROM_HARDWARE_AUTHORIZATION);lt48_auto_id_eprom_layout layout;g_assert_cmpint(lt48_auto_id_eprom_preparation_layout(r,&layout),==,LT48_OK);g_assert_cmpuint(layout,==,expected_layout);return LT48_OK;}
@@ -66,13 +66,27 @@ int main(int argc,char **argv){
    if(!zero_ids)g_assert_nonnull(strstr(text,"No signature voltage applied"));
    g_object_unref(task);continue;
   }
-  if(missing_idle){g_assert_cmpint(r->status,==,LT48_NOT_FOUND);g_assert_cmpuint(opens,==,0);g_assert_cmpuint(executes,==,0);}
+  if(missing_idle){g_assert_cmpint(r->status,==,LT48_NOT_FOUND);g_assert_true(r->idle_missing);g_assert_false(r->programmer_missing);g_assert_cmpuint(opens,==,0);g_assert_cmpuint(executes,==,0);}
   else{g_assert_cmpint(r->status,==,LT48_OK);g_assert_cmpuint(opens,==,1);g_assert_cmpuint(executes,==,1);g_assert_cmpuint(r->candidate_count,>,0);}
   if(mirrored){g_assert_cmpuint(r->candidate_count,==,1);g_assert_cmpuint(r->execution.manufacturer_id,==,0x2020);g_assert_cmpuint(r->execution.device_id,==,mirrored==1?0xb2b2:mirrored==2?0xb1b1:0x00b1);g_assert_cmpuint(r->candidates[0].catalogue.device_name_length,==,7);g_assert_true(!memcmp(r->candidates[0].catalogue.device_name,mirrored==1?"M27C800":"M27C160",7));}
   eprom_auto_id_result_free(r);g_object_unref(task);
  }
+ missing_idle=zero_ids=socket_fault=mirrored=expected_layout=expected_bypass=0;missing_programmer=1;executes=0;
+ eprom_auto_id_task absent={0};absent.installation_path=argv[1];absent.timeout_ms=2000;
+ GTask *absent_task=g_task_new(NULL,NULL,NULL,NULL);eprom_auto_id_worker(absent_task,NULL,&absent,NULL);
+ eprom_auto_id_result *absent_result=g_task_propagate_pointer(absent_task,NULL);
+ g_assert_cmpint(absent_result->status,==,LT48_NOT_FOUND);g_assert_true(absent_result->programmer_missing);
+ g_assert_false(absent_result->idle_missing);g_assert_cmpuint(executes,==,0);
+ eprom_auto_id_result_free(absent_result);g_object_unref(absent_task);missing_programmer=0;
  eprom_auto_id_result error={0};error.status=LT48_NOT_FOUND;
- char *msg=eprom_auto_id_failure_message(&error);g_assert_nonnull(strstr(msg,"programmer not found"));g_free(msg);
+ char *msg=eprom_auto_id_failure_message(&error);g_assert_null(strstr(msg,"programmer not found"));g_free(msg);
+ error.programmer_missing=1;
+ msg=eprom_auto_id_failure_message(&error);g_assert_nonnull(strstr(msg,"programmer not found"));g_free(msg);
+ error.programmer_missing=0;error.idle_missing=1;
+ msg=eprom_auto_id_failure_message(&error);g_assert_nonnull(strstr(msg,"idle FPGA resource not found"));g_assert_null(strstr(msg,"programmer not found"));g_free(msg);
+ error.idle_missing=0;error.status=LT48_UNSUPPORTED;error.execution.socket_probe_completed=1;error.execution.socket.package_pin_count=8;
+ msg=eprom_auto_id_failure_message(&error);g_assert_nonnull(strstr(msg,"8-pin package"));g_assert_nonnull(strstr(msg,"No signature voltage applied"));g_assert_null(strstr(msg,"programmer not found"));g_free(msg);
+ error.execution.socket_probe_completed=0;error.status=LT48_NOT_FOUND;
  error.execution.has_signature=1;error.execution.socket.package_pin_count=40;
  msg=eprom_auto_id_failure_message(&error);g_assert_nonnull(strstr(msg,"no usable identification response"));g_assert_nonnull(strstr(msg,"0000/0000"));g_assert_null(strstr(msg,"programmer not found"));g_free(msg);
  error.execution.has_signature=0;
@@ -82,5 +96,18 @@ int main(int argc,char **argv){
  w.auto_id_candidate_evidence=g_array_new(FALSE,FALSE,sizeof(auto_id_candidate_evidence));auto_id_candidate_evidence e={0};g_array_append_val(w.auto_id_candidate_evidence,e);
  gtk_list_box_append(GTK_LIST_BOX(w.auto_id_list),gtk_label_new("old candidate"));
  auto_id_layout_changed(NULL,NULL,&w);g_assert_cmpuint(w.auto_id_candidate_evidence->len,==,0);g_assert_null(gtk_widget_get_first_child(w.auto_id_list));g_assert_false(gtk_widget_get_sensitive(w.auto_id_accept_button));
- g_array_unref(w.auto_id_candidate_evidence);puts("PASS eleven actual GUI workers, empty/contact UI reporting, fixture bypass and layout invalidation; mandatory BYO before USB; no hardware");return 0;
+ w.auto_id_status=gtk_label_new("");w.auto_id_contact_check=gtk_check_button_new();
+ w.socket_contact_bypass=1; /* Global fixture option must not disable Auto-ID by default. */
+ gtk_check_button_set_active(GTK_CHECK_BUTTON(w.auto_id_contact_check),TRUE);
+ g_assert_false(auto_id_contact_bypass(&w));
+ g_signal_connect(w.auto_id_contact_check,"toggled",G_CALLBACK(auto_id_contact_changed),&w);
+ gtk_list_box_append(GTK_LIST_BOX(w.auto_id_list),gtk_label_new("stale candidate"));
+ gtk_check_button_set_active(GTK_CHECK_BUTTON(w.auto_id_contact_check),FALSE);
+ g_assert_true(auto_id_contact_bypass(&w));g_assert_null(gtk_widget_get_first_child(w.auto_id_list));
+ g_assert_nonnull(strstr(gtk_label_get_text(GTK_LABEL(w.auto_id_status)),"pin check disabled"));
+ w.socket_contact_bypass=0;g_assert_true(auto_id_contact_bypass(&w));
+ gtk_check_button_set_active(GTK_CHECK_BUTTON(w.auto_id_contact_check),TRUE);
+ g_assert_false(auto_id_contact_bypass(&w));
+ g_assert_cmpstr(lt48_status_string(LT48_NOT_FOUND),==,"not found");
+ g_array_unref(w.auto_id_candidate_evidence);puts("PASS twelve actual GUI workers, USB absence, unsupported package/resource reporting, Auto-ID checkbox, empty/contact UI reporting, fixture bypass and layout invalidation; mandatory BYO before USB; no hardware");return 0;
 }

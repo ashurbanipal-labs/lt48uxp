@@ -146,6 +146,7 @@ typedef struct app_widgets {
     GtkWidget *auto_id_list;
     GtkWidget *auto_id_status;
     GtkWidget *auto_id_layout;
+    GtkWidget *auto_id_contact_check;
     GtkWidget *auto_id_accept_button;
     GtkWidget *catalogue_cancel_button;
     GtkWidget *query_entry;
@@ -610,6 +611,8 @@ typedef struct eprom_auto_id_task {
 
 typedef struct eprom_auto_id_result {
     lt48_status status;
+    unsigned programmer_missing;
+    unsigned idle_missing;
     lt48_auto_id_eprom_execution_result execution;
     lt48_installation *installation;
     lt48_auto_id_candidate *candidates;
@@ -5524,13 +5527,17 @@ static void eprom_auto_id_worker(
     result->status = lt48_auto_id_eprom_prepare_layout_with_contact_policy(
         request->bus, request->address, 1, 0, 0u, request->layout,
         request->socket_contact_bypass, &preparation);
-    if(result->status==LT48_OK)
+    if(result->status==LT48_OK) {
         result->status=lt48_installation_idle_fpga(request->installation_path,&idle,&idle_size);
+        result->idle_missing = result->status == LT48_NOT_FOUND;
+    }
     if (result->status == LT48_OK)
         result->status = lt48_context_create(&context);
-    if (result->status == LT48_OK)
+    if (result->status == LT48_OK) {
         result->status = lt48_programmer_open(
             context, request->bus, request->address, &programmer);
+        result->programmer_missing = result->status == LT48_NOT_FOUND;
+    }
     if (result->status == LT48_OK)
         result->status = lt48_programmer_transport_initialize(
             programmer, request->timeout_ms, &transport);
@@ -5567,6 +5574,10 @@ static void eprom_auto_id_worker(
 static char *eprom_auto_id_failure_message(const eprom_auto_id_result *result) {
     if (!result) return g_strdup("Auto-ID failed: no result");
     const lt48_auto_id_eprom_execution_result *e = &result->execution;
+    if (result->programmer_missing)
+        return g_strdup("Auto-ID failed: programmer not found at the selected USB address. Reconnect and select the programmer again.");
+    if (result->idle_missing)
+        return g_strdup("Auto-ID unavailable: required idle FPGA resource not found. Import the original software library first.");
     if (e->socket_probe_completed && e->operation_status == LT48_SOCKET_EMPTY)
         return g_strdup_printf("Auto-ID: socket empty — no device contacts detected. Insert and reseat the device, then try again.%s",
             result->status == LT48_CLEANUP_FAILED ? " WARNING: socket cleanup failed." : " No signature voltage applied.");
@@ -5581,7 +5592,7 @@ static char *eprom_auto_id_failure_message(const eprom_auto_id_result *result) {
             }
         }
         char *message = g_strdup_printf(
-            "Auto-ID stopped: missing contact%s at ZIF pin%s %s within the detected %u-pin package. Check seating and adapter wiring. NC pins can also cause this warning; for an intentional fixture use Options → Socket contact check.%s",
+            "Auto-ID stopped: missing contact%s at ZIF pin%s %s within the detected %u-pin package. Check seating and adapter wiring. NC pins can also cause this warning; disable Pin check in this Auto-ID window only if the missing contacts are intentional.%s",
             missing_count == 1 ? "" : "s", missing_count == 1 ? "" : "s",
             pins->str,e->socket.package_pin_count,
             result->status == LT48_CLEANUP_FAILED ? " WARNING: socket cleanup failed." : " No signature voltage applied.");
@@ -5590,6 +5601,12 @@ static char *eprom_auto_id_failure_message(const eprom_auto_id_result *result) {
     }
     if (result->status==LT48_UNSUPPORTED && e->socket.package_pin_count==40)
         return g_strdup("40-pin EPROM: choose JEDEC or ROM pinout, then Identify again. No signature voltage applied.");
+    if (e->socket_probe_completed && !e->signature_attempted &&
+        (result->status == LT48_UNSUPPORTED ||
+         (result->status == LT48_CLEANUP_FAILED && e->operation_status == LT48_UNSUPPORTED)))
+        return g_strdup_printf("Auto-ID unavailable for the detected %u-pin package. This Auto-ID supports 5 V EPROMs, not SPI flash. Select the device manually. No signature voltage applied.%s",
+            e->socket.package_pin_count,
+            result->status == LT48_CLEANUP_FAILED ? " WARNING: socket cleanup failed." : "");
     if (e->has_signature && result->status == LT48_NOT_FOUND)
         return g_strdup_printf(
             "Auto-ID: no usable identification response (%u-pin raw IDs %04X/%04X). The programmer responded. Check the selected pinout and device seating; select the device manually if it has no electronic ID.",
@@ -5610,6 +5627,7 @@ static void eprom_auto_id_finished(
     (void)source;
     gtk_widget_set_sensitive(widgets->auto_id_button, TRUE);
     if(widgets->auto_id_layout)gtk_widget_set_sensitive(widgets->auto_id_layout,TRUE);
+    if(widgets->auto_id_contact_check)gtk_widget_set_sensitive(widgets->auto_id_contact_check,TRUE);
     if (result == NULL || result->status != LT48_OK) {
         char *message = eprom_auto_id_failure_message(result);
         gtk_label_set_text(GTK_LABEL(widgets->device_status), message);
@@ -5712,6 +5730,11 @@ static void eprom_auto_id_finished(
     eprom_auto_id_result_free(result);
 }
 
+static unsigned auto_id_contact_bypass(const app_widgets *widgets) {
+    return widgets->auto_id_contact_check &&
+        !gtk_check_button_get_active(GTK_CHECK_BUTTON(widgets->auto_id_contact_check));
+}
+
 static void plan_eprom_auto_id(GtkButton *button, gpointer user_data) {
     app_widgets *widgets = user_data;
     if(!gtk_widget_get_sensitive(widgets->auto_id_button))return;
@@ -5751,10 +5774,11 @@ static void plan_eprom_auto_id(GtkButton *button, gpointer user_data) {
     request->bus = bus;
     request->address = address;
     request->timeout_ms = 2000u;
-    request->socket_contact_bypass = widgets->socket_contact_bypass;
+    request->socket_contact_bypass = auto_id_contact_bypass(widgets);
     request->layout=widgets->auto_id_layout ?
         (lt48_auto_id_eprom_layout)gtk_drop_down_get_selected(GTK_DROP_DOWN(widgets->auto_id_layout)) : LT48_AUTO_ID_LAYOUT_AUTO;
     if(widgets->auto_id_layout)gtk_widget_set_sensitive(widgets->auto_id_layout,FALSE);
+    if(widgets->auto_id_contact_check)gtk_widget_set_sensitive(widgets->auto_id_contact_check,FALSE);
     gtk_widget_set_sensitive(widgets->auto_id_button, FALSE);
     gtk_label_set_text(GTK_LABEL(widgets->device_status),
                        request->socket_contact_bypass ?
@@ -5771,6 +5795,15 @@ static void auto_id_layout_changed(GObject *object,GParamSpec *spec,gpointer dat
     clear_list(w->auto_id_vendor_list);clear_list(w->auto_id_list);
     if(w->auto_id_candidate_evidence)g_array_set_size(w->auto_id_candidate_evidence,0);
     gtk_widget_set_sensitive(w->auto_id_accept_button,FALSE);
+}
+
+static void auto_id_contact_changed(GtkCheckButton *button, gpointer data) {
+    app_widgets *w = data;
+    auto_id_layout_changed(NULL, NULL, w);
+    gtk_label_set_text(GTK_LABEL(w->auto_id_status),
+        gtk_check_button_get_active(button) ?
+        "Auto-ID pin check enabled. Identify again." :
+        "WARNING: Auto-ID pin check disabled. Bad contacts may give incorrect IDs. Empty-socket, package and voltage restrictions remain active.");
 }
 
 static void search_entry_activated(GtkEntry *entry, gpointer user_data) {
@@ -19306,6 +19339,12 @@ static GtkWidget *build_device_page(app_widgets *widgets) {
     gtk_box_prepend(GTK_BOX(auto_id_actions),identify_again);
     gtk_box_append(GTK_BOX(auto_id_box),gtk_label_new("5 V EPROM pinout — identification applies 12 V to A9"));
     gtk_box_append(GTK_BOX(auto_id_box),widgets->auto_id_layout);
+    widgets->auto_id_contact_check=gtk_check_button_new_with_label("Pin check enabled");
+    gtk_check_button_set_active(GTK_CHECK_BUTTON(widgets->auto_id_contact_check),TRUE);
+    gtk_widget_set_tooltip_text(widgets->auto_id_contact_check,
+        "Disable only for intentional NC pins or fixtures. Applies to Auto-ID only; not saved between application runs.");
+    gtk_box_append(GTK_BOX(auto_id_box),widgets->auto_id_contact_check);
+    g_signal_connect(widgets->auto_id_contact_check,"toggled",G_CALLBACK(auto_id_contact_changed),widgets);
     g_signal_connect(widgets->auto_id_layout,"notify::selected",G_CALLBACK(auto_id_layout_changed),widgets);
     gtk_box_append(GTK_BOX(auto_id_box), widgets->auto_id_status);
     gtk_frame_set_child(

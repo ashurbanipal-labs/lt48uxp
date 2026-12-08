@@ -1,3 +1,11 @@
+## Auto-ID pin-check control — 2026-12-08
+
+Use **Pin check enabled** in the Auto-ID window. It defaults to enabled and is
+not saved across application runs. It is independent of the global Options
+fixture override for device operations. Changing it clears old candidates;
+empty-socket and unsupported-package restrictions remain active. This supersedes
+the earlier note below that the Options override also applies to Auto-ID.
+
 # Socket contact checking
 
 ## Follow-up correction — 2026-12-06
